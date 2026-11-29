@@ -34,6 +34,7 @@ ifeq ($(strip $(KEEBART_STUDIO_RGB_ENABLE)),yes)
         OPT_DEFS += -DKEEBART_STUDIO_DEVICE_NAME
         OPT_DEFS += -DKEEBART_STUDIO_TAP_DANCE -DKEEBART_STUDIO_MACROS -DKEEBART_STUDIO_SPLIT_RETRY
         SRC += keyboards/keebart/common/macro_restore.c keyboards/keebart/common/macro_vm.c keyboards/keebart/common/macro_store.c keyboards/keebart/common/studio_macro.c
+        SRC += keyboards/keebart/common/peer_sync.c keyboards/keebart/common/studio_peer_sync.c
         LDFLAGS += -Wl,-T,keyboards/keebart/common/studio_macro_reserve.ld
     endif
     SRC += keyboards/keebart/common/studio_rgb_core.c keyboards/keebart/common/studio_rgb.c keyboards/keebart/common/studio_rgb_qmk.c keyboards/keebart/common/studio_rgb_render.c keyboards/keebart/common/studio_reset.c

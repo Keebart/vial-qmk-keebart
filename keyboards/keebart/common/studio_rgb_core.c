@@ -58,8 +58,8 @@ bool ksr_indicators_valid(const uint8_t *data, uint16_t length, uint8_t leds) {
     if (!leds || leds > KSR_MAX_LEDS || length != KSR_LENGTH(leds)) return false;
     for (unsigned led = 0; led < KSR_LAYERS * leds; led++) {
         uint8_t mask = data[KSR_RGB_LENGTH(leds) + led * 4];
-        // One standard USB host LED: Num, Caps, Scroll, Compose or Kana; zero disables.
-        if ((mask & ~0x1Fu) || (mask && (mask & (mask - 1u)))) return false;
+        // One USB host lock LED (bits 0..4) or Macro recording indicator (bit 5); zero disables.
+        if ((mask & ~0x3Fu) || (mask && (mask & (mask - 1u)))) return false;
     }
     return true;
 }
@@ -76,7 +76,7 @@ bool ksr_slot_valid(const uint8_t *s, uint16_t layout, uint8_t leds) {
         unsigned count = s[4] == 2 ? leds : KSR_LAYERS * leds;
         for (unsigned i = 0; i < count; i++) {
             uint8_t mask = data[KSR_RGB_LENGTH(leds) + i * 4];
-            if ((mask & ~0x1Fu) || (mask && (mask & (mask - 1u)))) return false;
+            if ((mask & ~0x3Fu) || (mask && (mask & (mask - 1u)))) return false;
         }
     }
     return ksr_crc32(s + KSR_HEADER_SIZE, length) == ksr_get32(s + 20);

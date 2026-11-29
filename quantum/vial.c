@@ -90,6 +90,10 @@ void vial_init(void) {
 __attribute__((unused)) static uint16_t vial_keycode_firewall(uint16_t in) {
     if (in == QK_BOOT && !vial_unlocked)
         return 0;
+#ifdef KEEBART_STUDIO_LOCALES
+    if (in == 0x7f84 && !vial_unlocked)
+        return 0;
+#endif
     return in;
 }
 

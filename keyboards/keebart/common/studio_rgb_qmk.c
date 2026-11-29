@@ -40,6 +40,9 @@ void ksn_handle(uint8_t *,bool);
 void kdg_qmk_init(void);
 void kdg_qmk_task(void);
 void kdg_qmk_handle(uint8_t[32],bool);
+void ksp_qmk_handle(uint8_t[32],bool);
+void ksp_qmk_task(uint32_t);
+void ksp_qmk_reset(void);
 #endif
 #ifdef KEEBART_STUDIO_TEST_ENABLE
 #include "studio_test.h"
@@ -161,6 +164,7 @@ enum ksr_status ksr_platform_factory_reset(void) {
     selected = -1;
 #ifdef KEEBART_STUDIO_MACROS
     if (!ksm_reset()) return KSR_IO;
+    ksp_qmk_reset();
 #endif
 #ifdef KEEBART_STUDIO_DEVICE_NAME
     extern void ksn_reset(void);
@@ -209,6 +213,7 @@ static void peer_callback(uint8_t in_len, const void *in, uint8_t out_len, void 
     if (((const uint8_t *)in)[4] == 0xe2) {memcpy(out,in,32);ksl_qmk_handle(out,true);return;}
     if (((const uint8_t *)in)[4] == 0xe1) {memcpy(out,in,32);ksn_handle(out,true);return;}
     if (((const uint8_t *)in)[4] == 0xf1) {memcpy(out,in,32);kdg_qmk_handle(out,true);return;}
+    if (((const uint8_t *)in)[4] == 0xe5) {memcpy(out,in,32);ksp_qmk_handle(out,true);return;}
 #endif
 #ifdef KEEBART_STUDIO_TEST_ENABLE
     if (((const uint8_t *)in)[4] == 0xe3) {memcpy(out,in,32);ksr_led_test_handle(out,true);return;}
@@ -255,6 +260,7 @@ void housekeeping_task_kb(void) {
 #ifdef KEEBART_STUDIO_MACROS
     ksn_task();
     ksl_qmk_task();
+    ksp_qmk_task(now);
 #endif
     if (is_keyboard_master()) {
         bool blocked=vial_unlock_in_progress || ksr_reset_key_blocked();
@@ -303,6 +309,7 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
     if (data[4] == 0xe2) {ksl_qmk_handle(data,false);return;}
     if (data[4] == 0xe1) {ksn_handle(data,false);return;}
     if (data[4] == 0xf1) {kdg_qmk_handle(data,false);return;}
+    if (data[4] == 0xe5) {ksp_qmk_handle(data,false);return;}
 #endif
 #ifdef KEEBART_STUDIO_TEST_ENABLE
     if (data[4] == 0xe3) {ksr_led_test_handle(data,false);return;}

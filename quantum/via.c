@@ -308,7 +308,13 @@ void raw_hid_receive(uint8_t *data, uint8_t length) {
             break;
         }
         case id_dynamic_keymap_set_keycode: {
-            dynamic_keymap_set_keycode(command_data[0], command_data[1], command_data[2], (command_data[3] << 8) | command_data[4]);
+            uint16_t kc = (command_data[3] << 8) | command_data[4];
+#ifdef KEEBART_STUDIO_LOCALES
+            if (kc == 0x7f84 && !vial_unlocked && dynamic_keymap_get_keycode(command_data[0], command_data[1], command_data[2]) != 0x7f84) {
+                break;
+            }
+#endif
+            dynamic_keymap_set_keycode(command_data[0], command_data[1], command_data[2], kc);
             break;
         }
         case id_dynamic_keymap_reset: {

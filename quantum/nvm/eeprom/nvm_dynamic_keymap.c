@@ -202,6 +202,10 @@ void nvm_dynamic_keymap_update_buffer(uint32_t offset, uint32_t size, uint8_t *d
             uint16_t kc = (eeprom_read_byte((uint8_t*)target - 1) << 8) | data[0];
             if (kc == QK_BOOT)
                 data[0] = 0xFF;
+#ifdef KEEBART_STUDIO_LOCALES
+            if (kc == 0x7f84 && (((uint16_t)eeprom_read_byte((uint8_t*)target - 1) << 8) | eeprom_read_byte((uint8_t*)target)) != 0x7f84)
+                data[0] = 0xFF;
+#endif
 
             /* no longer have to check the first byte */
             chk_offset += 1;
@@ -212,6 +216,10 @@ void nvm_dynamic_keymap_update_buffer(uint32_t offset, uint32_t size, uint8_t *d
             uint16_t kc = (data[size - 1] << 8) | eeprom_read_byte((uint8_t*)target + size);
             if (kc == QK_BOOT)
                 data[size - 1] = 0xFF;
+#ifdef KEEBART_STUDIO_LOCALES
+            if (kc == 0x7f84 && (((uint16_t)eeprom_read_byte((uint8_t*)target + size - 1) << 8) | eeprom_read_byte((uint8_t*)target + size)) != 0x7f84)
+                data[size - 1] = 0xFF;
+#endif
 
             /* no longer have to check the last byte */
             chk_sz -= 1;
@@ -224,6 +232,12 @@ void nvm_dynamic_keymap_update_buffer(uint32_t offset, uint32_t size, uint8_t *d
                 data[i] = 0xFF;
                 data[i + 1] = 0xFF;
             }
+#ifdef KEEBART_STUDIO_LOCALES
+            if (kc == 0x7f84 && (((uint16_t)eeprom_read_byte((uint8_t*)target + i) << 8) | eeprom_read_byte((uint8_t*)target + i + 1)) != 0x7f84) {
+                data[i] = 0xFF;
+                data[i + 1] = 0xFF;
+            }
+#endif
         }
     }
 #endif

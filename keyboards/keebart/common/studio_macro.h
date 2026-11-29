@@ -12,3 +12,6 @@ void ksm_abort(void);
 
 const uint8_t *ksm_name_record(void);
 bool ksm_save_name(const uint8_t *);
+const uint8_t *ksm_active_bytes(void);
+bool ksm_busy(void);
+bool ksm_commit_peer(const uint8_t *);

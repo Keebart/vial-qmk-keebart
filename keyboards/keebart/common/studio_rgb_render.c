@@ -69,11 +69,13 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
     enabled = enabled && ksl_qmk_lighting_awake();
     extern uint8_t ksl_qmk_lighting_factor(void);
     uint8_t factor=ksl_qmk_lighting_factor();
+    extern uint8_t ksl_qmk_extra_indicators(void);
+    uint8_t locks = host_keyboard_leds() | ksl_qmk_extra_indicators();
 #else
     uint8_t factor=255;
+    uint8_t locks = host_keyboard_leds();
 #endif
     bool palette_enabled = enabled && layer < KSR_LAYERS;
-    uint8_t locks = host_keyboard_leds();
     bool indicators = false;
     uint8_t brightness = rgb_matrix_get_val();
     if (brightness > RGB_MATRIX_MAXIMUM_BRIGHTNESS) brightness = RGB_MATRIX_MAXIMUM_BRIGHTNESS;

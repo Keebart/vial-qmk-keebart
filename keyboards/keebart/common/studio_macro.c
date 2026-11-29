@@ -82,3 +82,13 @@ void ksm_task(void){
 bool ksm_key(uint16_t code,bool down){if(code==KC_ESC && down && (vm.active || vm.held_count)){km_cancel(&vm,emit,NULL);return false;}return true;}
 
 bool ksm_running(void){return vm.active;}
+const uint8_t *ksm_active_bytes(void){init();return active;}
+bool ksm_busy(void){return staging || vm.active;}
+bool ksm_commit_peer(const uint8_t *bytes){
+    if(is_keyboard_master() || vial_unlock_in_progress || ksr_reset_busy() || staging || vm.active || !bytes)return false;
+    init();
+    if(!km_valid(bytes,KM_BYTES,KM_COUNT))return false;
+    if(memcmp(active,bytes,KM_BYTES)==0)return true;
+    if(!km_store_save_full(&storage,selected,bytes,NULL,ksl_qmk_persisted_locale()))return false;
+    selected=selected==0?1:0;memcpy(active,bytes,KM_BYTES);ksl_qmk_persisted();return true;
+}
