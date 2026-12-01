@@ -7,6 +7,7 @@
 
 #ifdef KEEBART_STUDIO_LOCALES
 extern unsigned ksl_qmk_display_computer(void);
+extern bool ksl_qmk_macro_playing(void);
 #endif
 
 static struct ksls_overlay ksr_overlay;
@@ -74,6 +75,9 @@ void ksr_live_state_handle(uint8_t data[32]) {
     if (is_caps_word_on()) snap.flags |= KSLS_FLAG_CAPS_WORD;
 #endif
     if (ksr_overlay.armed) snap.flags |= KSLS_FLAG_OVERLAY_ARMED;
+#ifdef KEEBART_STUDIO_LOCALES
+    if (ksl_qmk_macro_playing()) snap.flags |= KSLS_FLAG_MACRO_PLAYING;
+#endif
     snap.toggle_seq = ksr_overlay.toggle_seq;
 #ifdef KEEBART_STUDIO_LOCALES
     snap.computer = (uint8_t)ksl_qmk_display_computer();

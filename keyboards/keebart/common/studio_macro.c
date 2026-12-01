@@ -1,5 +1,6 @@
 #include "quantum.h"
 #include "vial.h"
+#include "dynamic_keymap.h"
 #include "usb_device_state.h"
 #include "hardware/flash.h"
 #include "hardware/sync.h"
@@ -44,6 +45,21 @@ static uint8_t mod_refs[8];
 static void emit(void *ctx,uint16_t code,bool down){
     (void)ctx;
     if(ksl_qmk_code(code,down))return;
+    if((code&0xfff0)==0x5200||(code&0xfff0)==0x5240||(code&0xfff0)==0x5260||(code&0xfff0)==0x5280){
+        uint8_t layer=code&15;
+        if(layer>=dynamic_keymap_get_layer_count())return;
+        if((code&0xfff0)==0x5200){if(down)layer_move(layer);}
+        else if((code&0xfff0)==0x5240){if(down)default_layer_set((layer_state_t)1<<layer);}
+        else if((code&0xfff0)==0x5260){if(down)layer_invert(layer);}
+        else{
+#ifndef NO_ACTION_ONESHOT
+            if(keymap_config.oneshot_enable){if(down)set_oneshot_layer(layer,ONESHOT_START);else clear_oneshot_layer_state(ONESHOT_PRESSED);}
+            else
+#endif
+            {if(down)layer_on(layer);else layer_off(layer);}
+        }
+        return;
+    }
     uint8_t key=code & 255, mods=(code >> 8) & 15;
     if(code & 0x1000)mods <<= 4;
     if(key>=0xe0 && key<=0xe7){mods |= 1 << (key-0xe0);key=0;}
@@ -77,7 +93,7 @@ void ksm_abort(void){staging=false;}
 void ksm_task(void){
     uint32_t now=timer_read32();clock_ms+=(uint32_t)(now-last_clock);last_clock=now;
     if(staging && (uint32_t)(now-stage_at)>10000)ksm_abort();
-    if(usb_device_state_get_configure_state()!=USB_DEVICE_STATE_CONFIGURED){km_cancel(&vm,emit,NULL);ksm_abort();}else km_tick(&vm,clock_ms,emit,NULL);
+    if(usb_device_state_get_configure_state()!=USB_DEVICE_STATE_CONFIGURED){km_cancel(&vm,emit,NULL);ksm_abort();}else{vm.step_ms=ksl_qmk_macro_delay();km_tick(&vm,clock_ms,emit,NULL);}
 }
 bool ksm_key(uint16_t code,bool down){if(code==KC_ESC && down && (vm.active || vm.held_count)){km_cancel(&vm,emit,NULL);return false;}return true;}
 

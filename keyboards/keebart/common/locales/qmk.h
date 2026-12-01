@@ -15,6 +15,8 @@ bool kar_qmk_record(uint16_t,keyrecord_t *);
 
 bool ksl_qmk_lighting_awake(void);
 uint8_t ksl_qmk_extra_indicators(void);
+uint16_t ksl_qmk_macro_delay(void);
+bool ksl_qmk_macro_playing(void);
 
 const uint8_t *ksl_qmk_typing(void);
 bool ksl_qmk_auto_shift_key(uint16_t);

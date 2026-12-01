@@ -157,7 +157,9 @@ bool ksl_qmk_layer_tap(uint16_t code){if(bypass||code<0x4100||code>0x4fff)return
 uint8_t ksl_qmk_tapping_toggle(void){init();return ksl_tapping_toggle(transaction.active);}
 uint8_t ksl_qmk_lighting_factor(void){init();if(!is_keyboard_master()&&timer_elapsed32(peer_factor_time)<2000)return peer_factor;uint32_t elapsed=last_input_activity_elapsed();return ksl_lighting_awake(transaction.active,elapsed,elapsed<kspw_idle_ms(transaction.active))?(unsigned)kse_brightness(transaction.active,elapsed,runtime.extended.dim_soon)*kspw_factor(transaction.active)/255:0;}
 bool ksl_qmk_lighting_awake(void){return ksl_qmk_lighting_factor()!=0;}
-uint8_t ksl_qmk_extra_indicators(void){init();if(!is_keyboard_master())return timer_elapsed32(peer_factor_time)<2000?peer_indicators:0;return ksl_extra_indicators(&runtime,now);}
+uint16_t ksl_qmk_macro_delay(void){init();return kse_macro_delay(transaction.active);}
+bool ksl_qmk_macro_playing(void){init();return ksm_running()||ksl_dynamic_macro_playing(&runtime);}
+uint8_t ksl_qmk_extra_indicators(void){init();if(!is_keyboard_master())return timer_elapsed32(peer_factor_time)<2000?peer_indicators:0;return ksl_extra_indicators(&runtime,now)|(ksm_running()?KSE_INDICATOR_MACRO_PLAYING:0);}
 uint16_t ksl_qmk_binding(uint16_t code,uint8_t layer,uint8_t row,uint8_t col){
     init();
     if(layer>=DYNAMIC_KEYMAP_LAYER_COUNT||row>=MATRIX_ROWS||col>=MATRIX_COLS)return 0;
@@ -251,9 +253,9 @@ void ksl_qmk_task(void){
     init();clock_update();
     static uint32_t sent_at;static uint8_t sent_factor=255,sent_indicators;
     uint8_t factor=ksl_qmk_lighting_factor();
-    uint8_t extra=ksl_extra_indicators(&runtime,now);
+    uint8_t extra=ksl_extra_indicators(&runtime,now)|(ksm_running()?KSE_INDICATOR_MACRO_PLAYING:0);
     bool indicator_changed=extra!=sent_indicators;
-    bool sync_factor=ksl_lighting_idle_seconds(transaction.active)||kse_options(transaction.active)[20]||kse_options(transaction.active)[21]||runtime.extended.dim_soon||sent_factor!=255||factor!=255||power_state.dirty||indicator_changed||extra!=0||ksl_dynamic_macro_recording(&runtime);
+    bool sync_factor=ksl_lighting_idle_seconds(transaction.active)||kse_options(transaction.active)[20]||kse_options(transaction.active)[21]||runtime.extended.dim_soon||sent_factor!=255||factor!=255||power_state.dirty||indicator_changed||extra!=0||ksl_dynamic_macro_recording(&runtime)||ksm_running()||ksl_dynamic_macro_playing(&runtime);
     if(sync_factor&&is_keyboard_master()&&!ksr_reset_busy()&&!transaction.pending&&!transaction.staging&&(indicator_changed||(timer_elapsed32(sent_at)>100&&(factor!=sent_factor||timer_elapsed32(sent_at)>1000)))){
         uint8_t q[32]={0xca,'K','B',1,0xe2,0,0,8,factor,0x50,kspw_flags(transaction.active)&2,kspw_dim(transaction.active),extra},a[32];sent_at=timer_read32();
         if(ksr_platform_rpc(q,a)&&!memcmp(q,a,6)&&a[6]==KSL_OK){sent_factor=factor;sent_indicators=extra;}
