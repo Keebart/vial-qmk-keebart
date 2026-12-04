@@ -15,6 +15,27 @@ void ksr_capture_base_color(int index, uint8_t red, uint8_t green, uint8_t blue)
     base_colors[index][2] = blue;
 }
 
+static void ksr_scale_rgb(const uint8_t rgb[3], uint8_t brightness, uint8_t factor, uint8_t out[3]) {
+    if (!brightness || !factor || (!rgb[0] && !rgb[1] && !rgb[2])) {
+        out[0] = out[1] = out[2] = 0;
+        return;
+    }
+    uint32_t scale = (uint32_t)brightness * factor;
+    for (unsigned c = 0; c < 3; c++)
+        out[c] = (uint8_t)(((uint32_t)rgb[c] * scale + 32512u) / 65025u);
+    if (!out[0] && !out[1] && !out[2]) {
+        uint8_t peak = rgb[0];
+        if (rgb[1] > peak) peak = rgb[1];
+        if (rgb[2] > peak) peak = rgb[2];
+        for (unsigned c = 0; c < 3; c++)
+            out[c] = rgb[c] == peak ? 1u : 0u;
+    }
+}
+
+static uint8_t ksr_scale_rounded(uint8_t c, uint8_t factor) {
+    return (uint8_t)(((uint16_t)c * factor + 127u) / 255u);
+}
+
 void ksr_platform_mode_changed(uint8_t previous, uint8_t current) {
     // May run in the serial thread. Only queue a request; the RGB main task
     // discards its pending frame before flushing on either mode transition.
@@ -69,37 +90,35 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
     enabled = enabled && ksl_qmk_lighting_awake();
     extern uint8_t ksl_qmk_lighting_factor(void);
     uint8_t factor=ksl_qmk_lighting_factor();
-    extern uint8_t ksl_qmk_extra_indicators(void);
-    uint8_t locks = host_keyboard_leds() | ksl_qmk_extra_indicators();
+    extern uint16_t ksl_qmk_extra_indicators(void);
+    uint16_t locks = (uint16_t)host_keyboard_leds() | ksl_qmk_extra_indicators();
 #else
     uint8_t factor=255;
-    uint8_t locks = host_keyboard_leds();
+    uint16_t locks = (uint16_t)host_keyboard_leds();
 #endif
     bool palette_enabled = enabled && layer < KSR_LAYERS;
     bool indicators = false;
     uint8_t brightness = rgb_matrix_get_val();
     if (brightness > RGB_MATRIX_MAXIMUM_BRIGHTNESS) brightness = RGB_MATRIX_MAXIMUM_BRIGHTNESS;
     for (uint8_t led = first; led < end; led++) {
+        uint8_t out[3] = {0, 0, 0};
         const uint8_t *rgb = ksr.active + ((unsigned)(layer < KSR_LAYERS ? layer : 0) * RGB_MATRIX_LED_COUNT + led) * 3;
-        if (per_key) rgb_matrix_set_color(led, palette_enabled ? ksr_scale(rgb[0], brightness) : 0, palette_enabled ? ksr_scale(rgb[1], brightness) : 0, palette_enabled ? ksr_scale(rgb[2], brightness) : 0);
+        if (per_key) {
+            if (palette_enabled) ksr_scale_rgb(rgb, brightness, factor, out);
+        } else if (enabled && brightness) {
+            out[0] = factor == 255 ? base_colors[led][0] : ksr_scale_rounded(base_colors[led][0], factor);
+            out[1] = factor == 255 ? base_colors[led][1] : ksr_scale_rounded(base_colors[led][1], factor);
+            out[2] = factor == 255 ? base_colors[led][2] : ksr_scale_rounded(base_colors[led][2], factor);
+        }
         const uint8_t *indicator = ksr.active + KSR_RGB_LENGTH(RGB_MATRIX_LED_COUNT) + ((unsigned)(layer < KSR_LAYERS ? layer : 0) * RGB_MATRIX_LED_COUNT + led) * 4;
-        painting_overlay = true;
-        rgb_matrix_set_color(led, enabled && brightness ? ksr_scale(base_colors[led][0],factor) : 0,
-                                  enabled && brightness ? ksr_scale(base_colors[led][1],factor) : 0,
-                                  enabled && brightness ? ksr_scale(base_colors[led][2],factor) : 0);
-        painting_overlay = false;
         if (layer < KSR_LAYERS && indicator[0]) {
             indicators = true;
-            bool on = enabled && (locks & indicator[0]);
-            const uint8_t *base = base_colors[led];
-            bool visible = enabled && brightness;
-            painting_overlay = true;
-            rgb_matrix_set_color(led,
-                on ? ksr_scale(ksr_scale(indicator[1], brightness),factor) : (visible ? ksr_scale(base[0],factor) : 0),
-                on ? ksr_scale(ksr_scale(indicator[2], brightness),factor) : (visible ? ksr_scale(base[1],factor) : 0),
-                on ? ksr_scale(ksr_scale(indicator[3], brightness),factor) : (visible ? ksr_scale(base[2],factor) : 0));
-            painting_overlay = false;
+            if (enabled && (locks & ksr_indicator_bit(indicator[0])))
+                ksr_scale_rgb(indicator + 1, brightness, factor, out);
         }
+        painting_overlay = true;
+        rgb_matrix_set_color(led, out[0], out[1], out[2]);
+        painting_overlay = false;
     }
     if (slave) split_shared_memory_unlock();
     return per_key || indicators ? false : user_result;

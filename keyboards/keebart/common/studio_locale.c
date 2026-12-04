@@ -27,7 +27,8 @@ static struct ksl_runtime runtime;
 static struct kspw_state power_state;
 static bool initialized;
 #include "rollover/qmk.inc"
-static uint8_t peer_factor=255,peer_indicators;
+static uint8_t peer_factor=255;
+static uint16_t peer_indicators;
 static uint32_t peer_factor_time;
 bool ksl_qmk_display_idle(void);
 #include "locales/rgb_port.inc"
@@ -96,6 +97,7 @@ static uint8_t macro_modifiers;
 void ksl_qmk_macro_mods(uint8_t mods){macro_modifiers=mods;}
 static uint8_t with_macro_mods(uint8_t mods){return mods|(macro_modifiers&~ksl_suppressed_mods());}
 uint8_t ksl_qmk_report_mods(uint8_t mods){return character_report_bypass?mods:ksl_character_report_mods(&runtime,with_macro_mods(mods));}
+void ksl_qmk_clear_character_mods(void){ksl_character_clear_mods(&runtime);}
 static void stroke(void *ctx,uint8_t key,bool down){
     (void)ctx;if(key){if(down)add_key(key);else del_key(key);}send_keyboard_report();
 }
@@ -146,20 +148,27 @@ static unsigned hand(void *ctx,unsigned pos){
 }
 static bool typing_character(void *,uint16_t,bool,bool);
 static void typing_cancel(void *);
+static void typing_begin_io(void *);
+static void repeat_note(void *,uint16_t,uint8_t);
 static const struct ksl_io io;
 static void unicode_character(void *ctx,uint32_t c){(void)ctx;ksl_emit_unicode(&runtime,transaction.active,c,now,&io);}
-static const struct ksl_io io={.unicode=unicode_character,.tap=tap,.sequence=sequence,.character=typing_character,.cancel_typing=typing_cancel,.action=action,.mods=effective_mods,.locks=host_locks,.wait=pause_tap,.replay=replay,.hand=hand,.stroke=stroke,.lookup=lookup,.layer=qmk_layer,.override=qmk_override};
+static const struct ksl_io io={.unicode=unicode_character,.tap=tap,.sequence=sequence,.character=typing_character,.cancel_typing=typing_cancel,.action=action,.mods=effective_mods,.locks=host_locks,.wait=pause_tap,.replay=replay,.hand=hand,.stroke=stroke,.lookup=lookup,.layer=qmk_layer,.override=qmk_override,.note=repeat_note,.clear_weak=typing_begin_io};
+#define KAR_LOCALE_RECORD() transaction.active
+#define KAR_LOCALE_COMPUTER() runtime.active
 #include "locales/repeat_port.inc"
+static void repeat_note(void *ctx,uint16_t code,uint8_t extra){(void)ctx;if(!ksm_running()&&!override_bypass)kar_note(&repeat_state,code,get_mods()|get_oneshot_mods()|extra);}
 static void init(void){rollover_init();if(initialized)return;const uint8_t *saved=ksm_locale_record();ksl_transaction_init(&transaction,saved);if(!saved){if(!ksh_compact_locale(KSR_LAYOUT_ID,ksh_flags(),transaction.active))ksl_stock(transaction.active);}uint32_t saved_power[2]={eeconfig_read_kb(),eeconfig_read_user()};kspw_init(&power_state,transaction.active,(const uint8_t *)saved_power,ksm_locale_generation());ksl_runtime_init(&runtime,transaction.active);initialized=true;}
 uint16_t ksl_qmk_tap_delay(uint16_t code){init();code=ksl_binding(transaction.active,runtime.active,code);const uint8_t *t=ksl_typing(transaction.active);return ksl_typing_size(transaction.active)==32&&(t[14]&2)?ksl_tap_delay(transaction.active,code):(code==57?80:0);}
 uint16_t ksl_qmk_hold_term(void){init();return ksl_hold_term(transaction.active);}
 bool ksl_qmk_layer_tap(uint16_t code){if(bypass||code<0x4100||code>0x4fff)return false;init();return ksl_managed_layer_tap(&runtime,code);}
 uint8_t ksl_qmk_tapping_toggle(void){init();return ksl_tapping_toggle(transaction.active);}
+uint16_t ksl_qmk_oneshot_timeout(void){init();return ksl_oneshot_timeout(transaction.active);}
+uint8_t ksl_qmk_oneshot_tap_toggle(void){init();return ksl_oneshot_tap_toggle(transaction.active);}
 uint8_t ksl_qmk_lighting_factor(void){init();if(!is_keyboard_master()&&timer_elapsed32(peer_factor_time)<2000)return peer_factor;uint32_t elapsed=last_input_activity_elapsed();return ksl_lighting_awake(transaction.active,elapsed,elapsed<kspw_idle_ms(transaction.active))?(unsigned)kse_brightness(transaction.active,elapsed,runtime.extended.dim_soon)*kspw_factor(transaction.active)/255:0;}
 bool ksl_qmk_lighting_awake(void){return ksl_qmk_lighting_factor()!=0;}
 uint16_t ksl_qmk_macro_delay(void){init();return kse_macro_delay(transaction.active);}
 bool ksl_qmk_macro_playing(void){init();return ksm_running()||ksl_dynamic_macro_playing(&runtime);}
-uint8_t ksl_qmk_extra_indicators(void){init();if(!is_keyboard_master())return timer_elapsed32(peer_factor_time)<2000?peer_indicators:0;return ksl_extra_indicators(&runtime,now)|(ksm_running()?KSE_INDICATOR_MACRO_PLAYING:0);}
+uint16_t ksl_qmk_extra_indicators(void){init();if(!is_keyboard_master())return timer_elapsed32(peer_factor_time)<2000?peer_indicators:0;return (uint16_t)ksl_extra_indicators(&runtime,now)|(ksm_running()?KSE_INDICATOR_MACRO_PLAYING:0u)|kse_status_indicators(is_caps_word_on(),get_oneshot_mods()|get_oneshot_locked_mods());}
 uint16_t ksl_qmk_binding(uint16_t code,uint8_t layer,uint8_t row,uint8_t col){
     init();
     if(layer>=DYNAMIC_KEYMAP_LAYER_COUNT||row>=MATRIX_ROWS||col>=MATRIX_COLS)return 0;
@@ -251,13 +260,13 @@ void ksl_qmk_task(void){
     rgb_task();
     ksr_live_state_tick();
     init();clock_update();
-    static uint32_t sent_at;static uint8_t sent_factor=255,sent_indicators;
+    static uint32_t sent_at;static uint8_t sent_factor=255;static uint16_t sent_indicators;
     uint8_t factor=ksl_qmk_lighting_factor();
-    uint8_t extra=ksl_extra_indicators(&runtime,now)|(ksm_running()?KSE_INDICATOR_MACRO_PLAYING:0);
+    uint16_t extra=ksl_qmk_extra_indicators();
     bool indicator_changed=extra!=sent_indicators;
     bool sync_factor=ksl_lighting_idle_seconds(transaction.active)||kse_options(transaction.active)[20]||kse_options(transaction.active)[21]||runtime.extended.dim_soon||sent_factor!=255||factor!=255||power_state.dirty||indicator_changed||extra!=0||ksl_dynamic_macro_recording(&runtime)||ksm_running()||ksl_dynamic_macro_playing(&runtime);
     if(sync_factor&&is_keyboard_master()&&!ksr_reset_busy()&&!transaction.pending&&!transaction.staging&&(indicator_changed||(timer_elapsed32(sent_at)>100&&(factor!=sent_factor||timer_elapsed32(sent_at)>1000)))){
-        uint8_t q[32]={0xca,'K','B',1,0xe2,0,0,8,factor,0x50,kspw_flags(transaction.active)&2,kspw_dim(transaction.active),extra},a[32];sent_at=timer_read32();
+        uint8_t q[32]={0xca,'K','B',1,0xe2,0,0,8,factor,0x50,kspw_flags(transaction.active)&2,kspw_dim(transaction.active),(uint8_t)(extra&0xffu),(uint8_t)(extra>>8)},a[32];sent_at=timer_read32();
         if(ksr_platform_rpc(q,a)&&!memcmp(q,a,6)&&a[6]==KSL_OK){sent_factor=factor;sent_indicators=extra;}
     }
     bool guarded=false;
@@ -291,7 +300,7 @@ void ksl_qmk_handle(uint8_t *data,bool internal){
         if(!ksr_platform_rpc(input,answer)||memcmp(answer,input,6)){data[6]=KSL_IO;return;}
         memcpy(data+6,answer+6,26);return;
     }
-    if(input[7]==8){if(!internal){data[6]=KSL_INVALID;return;}peer_factor=input[8];peer_indicators=input[12];peer_factor_time=timer_read32();init();if(input[9]==0x50&&!transaction.staging&&!transaction.pending&&!vial_unlock_in_progress&&!ksr_reset_busy()&&kspw_set(&power_state,transaction.active,input[10],input[11],timer_read32()))transaction.generation++;data[6]=KSL_OK;return;}
+    if(input[7]==8){if(!internal){data[6]=KSL_INVALID;return;}peer_factor=input[8];peer_indicators=(uint16_t)input[12]|((uint16_t)input[13]<<8);peer_factor_time=timer_read32();init();if(input[9]==0x50&&!transaction.staging&&!transaction.pending&&!vial_unlock_in_progress&&!ksr_reset_busy()&&kspw_set(&power_state,transaction.active,input[10],input[11],timer_read32()))transaction.generation++;data[6]=KSL_OK;return;}
     init();bool authorized=!vial_unlock_in_progress&&!ksr_reset_busy()&&(internal||is_keyboard_master());
     if(input[7]==9){
         if(internal){data[6]=KSL_INVALID;return;}
@@ -331,6 +340,7 @@ static void typing_begin(void){
     uint8_t repeated=get_weak_mods()&repeat_weak;
     clear_weak_mods();add_weak_mods(repeated);
 }
+static void typing_begin_io(void *ctx){(void)ctx;typing_begin();}
 #define TYPING_BEGIN() typing_begin()
 #define TYPING_WORD(code,record) process_caps_word(code,record)
 #define TYPING_SCHEDULE() ((void)0)

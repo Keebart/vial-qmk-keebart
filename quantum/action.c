@@ -415,6 +415,10 @@ void process_action(keyrecord_t *record, action_t action) {
                         add_mods(mods);
                     } else {
                         add_weak_mods(mods);
+#ifdef KEEBART_STUDIO_LOCALES
+                        extern void ksl_qmk_clear_character_mods(void);
+                        ksl_qmk_clear_character_mods();
+#endif
                     }
                     send_keyboard_report();
                 }
@@ -949,6 +953,10 @@ __attribute__((weak)) void register_code(uint8_t code) {
     } else if (IS_BASIC_KEYCODE(code)) {
         // TODO: should push command_proc out of this block?
         if (command_proc(code)) return;
+#ifdef KEEBART_STUDIO_LOCALES
+        extern void ksl_qmk_clear_character_mods(void);
+        ksl_qmk_clear_character_mods();
+#endif
 
         // Force a new key press if the key is already pressed
         // without this, keys with the same keycode, but different

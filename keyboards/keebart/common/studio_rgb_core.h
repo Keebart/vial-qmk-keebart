@@ -58,6 +58,15 @@ enum ksr_status ksr_begin(ksr_stage_t *s, uint16_t length, uint8_t mode, uint32_
 enum ksr_status ksr_write(ksr_stage_t *s, uint16_t offset, const uint8_t *p, uint8_t n);
 enum ksr_status ksr_validate(ksr_stage_t *s);
 void ksr_header(uint8_t *h, uint16_t layout, uint8_t leds, const ksr_stage_t *s);
+static inline bool ksr_indicator_rule_valid(uint8_t rule) {
+    return !rule || (rule <= 128u && !(rule & (rule - 1u))) || (rule >= 129u && rule <= 133u);
+}
+static inline uint16_t ksr_indicator_bit(uint8_t rule) {
+    if (!rule) return 0u;
+    if (rule <= 128u && !(rule & (rule - 1u))) return (uint16_t)rule;
+    if (rule >= 129u && rule <= 133u) return (uint16_t)(1u << (rule - 121u));
+    return 0u;
+}
 bool ksr_indicators_valid(const uint8_t *data, uint16_t length, uint8_t leds);
 bool ksr_slot_valid(const uint8_t *slot, uint16_t layout, uint8_t leds);
 int ksr_select_slot(const uint8_t *a, const uint8_t *b, uint16_t layout, uint8_t leds);
