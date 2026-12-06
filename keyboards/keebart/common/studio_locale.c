@@ -168,6 +168,11 @@ uint8_t ksl_qmk_lighting_factor(void){init();if(!is_keyboard_master()&&timer_ela
 bool ksl_qmk_lighting_awake(void){return ksl_qmk_lighting_factor()!=0;}
 uint16_t ksl_qmk_macro_delay(void){init();return kse_macro_delay(transaction.active);}
 bool ksl_qmk_macro_playing(void){init();return ksm_running()||ksl_dynamic_macro_playing(&runtime);}
+bool ksl_qmk_macro_recording(void){init();return ksl_dynamic_macro_recording(&runtime);}
+bool ksl_qmk_leader_live(uint8_t *count,uint32_t *match_mask){init();return ksl_leader_live(&runtime,transaction.active,count,match_mask);}
+static void clock_update(void);
+uint8_t ksl_qmk_leader_feedback(uint8_t *matched_index){init();clock_update();return ksl_leader_feedback(&runtime,now,matched_index);}
+void ksl_qmk_repeat_last(uint16_t *code,uint8_t *mods){init();if(code)*code=repeat_state.last;if(mods)*mods=repeat_state.mods;}
 uint16_t ksl_qmk_extra_indicators(void){init();if(!is_keyboard_master())return timer_elapsed32(peer_factor_time)<2000?peer_indicators:0;return (uint16_t)ksl_extra_indicators(&runtime,now)|(ksm_running()?KSE_INDICATOR_MACRO_PLAYING:0u)|kse_status_indicators(is_caps_word_on(),get_oneshot_mods()|get_oneshot_locked_mods());}
 uint16_t ksl_qmk_binding(uint16_t code,uint8_t layer,uint8_t row,uint8_t col){
     init();
@@ -252,6 +257,13 @@ bool ksl_qmk_record(uint16_t code,keyrecord_t *record){
     if(record->event.key.row==VIAL_MATRIX_MAGIC||record->event.type==COMBO_EVENT)pos=0x10000U+code;
     // Route held native Mod-Tap Shifts as logical Shifts with a synthetic position
     // so Both Shifts -> Caps Word works identically to Studio tap/hold Shifts.
+    if(code>=0x4000&&code<=0x4fff&&record->tap.count==0&&!ksl_managed_layer_tap(&runtime,code)&&runtime.extended.leader&&!(kse_options(transaction.active)[1]&8)){
+        if(record->event.pressed&&(kse_options(transaction.active)[1]&4)){
+            const uint8_t *v=kse_options(transaction.active);
+            runtime.extended.leader_due=now+((uint16_t)v[16]|((uint16_t)v[17]<<8));
+        }
+        return true;
+    }
     if(held_shift){code=held_shift;pos=0x40000U+pos;}
     return !ksl_event(&runtime,transaction.active,pos,code,record->event.pressed,now,get_mods(),host_keyboard_led_state().caps_lock,&io);
 }

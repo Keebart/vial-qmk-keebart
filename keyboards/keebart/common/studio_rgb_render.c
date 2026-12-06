@@ -36,6 +36,27 @@ static uint8_t ksr_scale_rounded(uint8_t c, uint8_t factor) {
     return (uint8_t)(((uint16_t)c * factor + 127u) / 255u);
 }
 
+static void ksr_render_indicator(const uint8_t rule[4], uint16_t locks, uint8_t brightness, uint8_t factor, uint8_t out[3]) {
+    if (rule[0] == 134u) {
+        uint8_t peak = rule[1];
+        if (rule[2] > peak) peak = rule[2];
+        if (rule[3] > peak) peak = rule[3];
+        if (!peak) peak = 255u;
+        if (locks & 0x4000u) {
+            const uint8_t ok[3] = {0u, peak, 0u};
+            ksr_scale_rgb(ok, brightness, factor, out);
+        } else if (locks & 0x8000u) {
+            const uint8_t fail[3] = {peak, 0u, 0u};
+            ksr_scale_rgb(fail, brightness, factor, out);
+        } else if (locks & 0x2000u) {
+            ksr_scale_rgb(rule + 1, brightness, factor, out);
+        }
+        return;
+    }
+    if (locks & ksr_indicator_bit(rule[0]))
+        ksr_scale_rgb(rule + 1, brightness, factor, out);
+}
+
 void ksr_platform_mode_changed(uint8_t previous, uint8_t current) {
     // May run in the serial thread. Only queue a request; the RGB main task
     // discards its pending frame before flushing on either mode transition.
@@ -113,8 +134,8 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
         const uint8_t *indicator = ksr.active + KSR_RGB_LENGTH(RGB_MATRIX_LED_COUNT) + ((unsigned)(layer < KSR_LAYERS ? layer : 0) * RGB_MATRIX_LED_COUNT + led) * 4;
         if (layer < KSR_LAYERS && indicator[0]) {
             indicators = true;
-            if (enabled && (locks & ksr_indicator_bit(indicator[0])))
-                ksr_scale_rgb(indicator + 1, brightness, factor, out);
+            if (enabled)
+                ksr_render_indicator(indicator, locks, brightness, factor, out);
         }
         painting_overlay = true;
         rgb_matrix_set_color(led, out[0], out[1], out[2]);

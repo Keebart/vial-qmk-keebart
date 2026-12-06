@@ -8,6 +8,10 @@
 #ifdef KEEBART_STUDIO_LOCALES
 extern unsigned ksl_qmk_display_computer(void);
 extern bool ksl_qmk_macro_playing(void);
+extern bool ksl_qmk_macro_recording(void);
+extern bool ksl_qmk_leader_live(uint8_t *count, uint32_t *match_mask);
+extern uint8_t ksl_qmk_leader_feedback(uint8_t *matched_index);
+extern void ksl_qmk_repeat_last(uint16_t *code, uint8_t *mods);
 #endif
 
 static struct ksls_overlay ksr_overlay;
@@ -77,6 +81,10 @@ void ksr_live_state_handle(uint8_t data[32]) {
     if (ksr_overlay.armed) snap.flags |= KSLS_FLAG_OVERLAY_ARMED;
 #ifdef KEEBART_STUDIO_LOCALES
     if (ksl_qmk_macro_playing()) snap.flags |= KSLS_FLAG_MACRO_PLAYING;
+    if (ksl_qmk_macro_recording()) snap.flags2 |= KSLS_FLAG2_MACRO_RECORDING;
+#endif
+#ifdef KEY_OVERRIDE_ENABLE
+    if (!key_override_is_enabled()) snap.flags2 |= KSLS_FLAG2_KEY_OVERRIDES_OFF;
 #endif
     snap.toggle_seq = ksr_overlay.toggle_seq;
 #ifdef KEEBART_STUDIO_LOCALES
@@ -93,6 +101,13 @@ void ksr_live_state_handle(uint8_t data[32]) {
         for (uint8_t r = 0; r < rows; r++) {
             snap.matrix[r] = (uint8_t)(matrix_get_row(r) & ((1u << MATRIX_COLS) - 1u));
         }
+#ifdef KEEBART_STUDIO_LOCALES
+        snap.leader_active = ksl_qmk_leader_live(&snap.leader_count, &snap.leader_match_mask);
+        if (!snap.leader_active) {
+            snap.leader_result = ksl_qmk_leader_feedback(&snap.leader_result_index);
+            ksl_qmk_repeat_last(&snap.last_repeat_code, &snap.last_repeat_mods);
+        }
+#endif
     }
     data[6] = KSR_OK;
     ksls_pack(data + 7, &snap, unlocked, false);
