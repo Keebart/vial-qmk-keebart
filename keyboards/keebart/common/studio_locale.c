@@ -28,7 +28,7 @@ static struct kspw_state power_state;
 static bool initialized;
 #include "rollover/qmk.inc"
 static uint8_t peer_factor=255;
-static uint16_t peer_indicators;
+static uint32_t peer_indicators;
 static uint32_t peer_factor_time;
 bool ksl_qmk_display_idle(void);
 #include "locales/rgb_port.inc"
@@ -173,7 +173,7 @@ bool ksl_qmk_leader_live(uint8_t *count,uint32_t *match_mask){init();return ksl_
 static void clock_update(void);
 uint8_t ksl_qmk_leader_feedback(uint8_t *matched_index){init();clock_update();return ksl_leader_feedback(&runtime,now,matched_index);}
 void ksl_qmk_repeat_last(uint16_t *code,uint8_t *mods){init();if(code)*code=repeat_state.last;if(mods)*mods=repeat_state.mods;}
-uint16_t ksl_qmk_extra_indicators(void){init();if(!is_keyboard_master())return timer_elapsed32(peer_factor_time)<2000?peer_indicators:0;return (uint16_t)ksl_extra_indicators(&runtime,now)|(ksm_running()?KSE_INDICATOR_MACRO_PLAYING:0u)|kse_status_indicators(is_caps_word_on(),get_oneshot_mods()|get_oneshot_locked_mods());}
+uint32_t ksl_qmk_extra_indicators(void){init();if(!is_keyboard_master())return timer_elapsed32(peer_factor_time)<2000?peer_indicators:0;return ksl_extra_indicators(&runtime,now)|(ksm_running()?KSE_INDICATOR_MACRO_PLAYING:0u)|kse_status_indicators(is_caps_word_on(),get_oneshot_mods()|get_oneshot_locked_mods());}
 uint16_t ksl_qmk_binding(uint16_t code,uint8_t layer,uint8_t row,uint8_t col){
     init();
     if(layer>=DYNAMIC_KEYMAP_LAYER_COUNT||row>=MATRIX_ROWS||col>=MATRIX_COLS)return 0;
@@ -272,13 +272,13 @@ void ksl_qmk_task(void){
     rgb_task();
     ksr_live_state_tick();
     init();clock_update();
-    static uint32_t sent_at;static uint8_t sent_factor=255;static uint16_t sent_indicators;
+    static uint32_t sent_at;static uint8_t sent_factor=255;static uint32_t sent_indicators;
     uint8_t factor=ksl_qmk_lighting_factor();
-    uint16_t extra=ksl_qmk_extra_indicators();
+    uint32_t extra=ksl_qmk_extra_indicators();
     bool indicator_changed=extra!=sent_indicators;
     bool sync_factor=ksl_lighting_idle_seconds(transaction.active)||kse_options(transaction.active)[20]||kse_options(transaction.active)[21]||runtime.extended.dim_soon||sent_factor!=255||factor!=255||power_state.dirty||indicator_changed||extra!=0||ksl_dynamic_macro_recording(&runtime)||ksm_running()||ksl_dynamic_macro_playing(&runtime);
     if(sync_factor&&is_keyboard_master()&&!ksr_reset_busy()&&!transaction.pending&&!transaction.staging&&(indicator_changed||(timer_elapsed32(sent_at)>100&&(factor!=sent_factor||timer_elapsed32(sent_at)>1000)))){
-        uint8_t q[32]={0xca,'K','B',1,0xe2,0,0,8,factor,0x50,kspw_flags(transaction.active)&2,kspw_dim(transaction.active),(uint8_t)(extra&0xffu),(uint8_t)(extra>>8)},a[32];sent_at=timer_read32();
+        uint8_t q[32]={0xca,'K','B',1,0xe2,0,0,8,factor,0x50,kspw_flags(transaction.active)&2,kspw_dim(transaction.active),(uint8_t)(extra&0xffu),(uint8_t)(extra>>8),(uint8_t)(extra>>16),(uint8_t)(extra>>24)},a[32];sent_at=timer_read32();
         if(ksr_platform_rpc(q,a)&&!memcmp(q,a,6)&&a[6]==KSL_OK){sent_factor=factor;sent_indicators=extra;}
     }
     bool guarded=false;
@@ -312,7 +312,7 @@ void ksl_qmk_handle(uint8_t *data,bool internal){
         if(!ksr_platform_rpc(input,answer)||memcmp(answer,input,6)){data[6]=KSL_IO;return;}
         memcpy(data+6,answer+6,26);return;
     }
-    if(input[7]==8){if(!internal){data[6]=KSL_INVALID;return;}peer_factor=input[8];peer_indicators=(uint16_t)input[12]|((uint16_t)input[13]<<8);peer_factor_time=timer_read32();init();if(input[9]==0x50&&!transaction.staging&&!transaction.pending&&!vial_unlock_in_progress&&!ksr_reset_busy()&&kspw_set(&power_state,transaction.active,input[10],input[11],timer_read32()))transaction.generation++;data[6]=KSL_OK;return;}
+    if(input[7]==8){if(!internal){data[6]=KSL_INVALID;return;}peer_factor=input[8];peer_indicators=(uint32_t)input[12]|((uint32_t)input[13]<<8)|((uint32_t)input[14]<<16)|((uint32_t)input[15]<<24);peer_factor_time=timer_read32();init();if(input[9]==0x50&&!transaction.staging&&!transaction.pending&&!vial_unlock_in_progress&&!ksr_reset_busy()&&kspw_set(&power_state,transaction.active,input[10],input[11],timer_read32()))transaction.generation++;data[6]=KSL_OK;return;}
     init();bool authorized=!vial_unlock_in_progress&&!ksr_reset_busy()&&(internal||is_keyboard_master());
     if(input[7]==9){
         if(internal){data[6]=KSL_INVALID;return;}

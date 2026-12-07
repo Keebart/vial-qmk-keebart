@@ -36,7 +36,7 @@ static uint8_t ksr_scale_rounded(uint8_t c, uint8_t factor) {
     return (uint8_t)(((uint16_t)c * factor + 127u) / 255u);
 }
 
-static void ksr_render_indicator(const uint8_t rule[4], uint16_t locks, uint8_t brightness, uint8_t factor, uint8_t out[3]) {
+static void ksr_render_indicator(const uint8_t rule[4], uint32_t locks, uint8_t brightness, uint8_t factor, uint8_t out[3]) {
     if (rule[0] == 134u) {
         uint8_t peak = rule[1];
         if (rule[2] > peak) peak = rule[2];
@@ -111,11 +111,11 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
     enabled = enabled && ksl_qmk_lighting_awake();
     extern uint8_t ksl_qmk_lighting_factor(void);
     uint8_t factor=ksl_qmk_lighting_factor();
-    extern uint16_t ksl_qmk_extra_indicators(void);
-    uint16_t locks = (uint16_t)host_keyboard_leds() | ksl_qmk_extra_indicators();
+    extern uint32_t ksl_qmk_extra_indicators(void);
+    uint32_t locks = (uint32_t)host_keyboard_leds() | ksl_qmk_extra_indicators();
 #else
     uint8_t factor=255;
-    uint16_t locks = (uint16_t)host_keyboard_leds();
+    uint32_t locks = (uint32_t)host_keyboard_leds();
 #endif
     bool palette_enabled = enabled && layer < KSR_LAYERS;
     bool indicators = false;
