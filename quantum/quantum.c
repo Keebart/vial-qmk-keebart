@@ -310,7 +310,11 @@ uint16_t get_event_keycode(keyevent_t event, bool update_layer_cache) {
 bool pre_process_record_quantum(keyrecord_t *record) {
     return pre_process_record_modules(get_record_keycode(record, true), record) && pre_process_record_kb(get_record_keycode(record, true), record) &&
 #ifdef COMBO_ENABLE
+#    if defined(KEEBART_STUDIO_LOCALES) && defined(VIAL_ENABLE)
+           (record->event.key.row == VIAL_MATRIX_MAGIC || process_combo(get_record_keycode(record, true), record)) &&
+#    else
            process_combo(get_record_keycode(record, true), record) &&
+#    endif
 #endif
            true;
 }
