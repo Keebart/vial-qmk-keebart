@@ -351,7 +351,7 @@ bool process_record_quantum_helper(uint16_t keycode, keyrecord_t *record) {
     }
 #endif
 
-#ifdef TAP_DANCE_ENABLE
+#if defined(TAP_DANCE_ENABLE) && !defined(KEEBART_STUDIO_TAP_DANCE)
     if (preprocess_tap_dance(keycode, record)) {
         // The tap dance might have updated the layer state, therefore the
         // result of the keycode lookup might change.
@@ -442,7 +442,7 @@ bool process_record_quantum_helper(uint16_t keycode, keyrecord_t *record) {
             process_key_override(keycode, record) &&
 #    endif
 #endif
-#ifdef TAP_DANCE_ENABLE
+#if defined(TAP_DANCE_ENABLE) && !defined(KEEBART_STUDIO_TAP_DANCE)
             process_tap_dance(keycode, record) &&
 #endif
 #if defined(UNICODE_COMMON_ENABLE)

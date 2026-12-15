@@ -63,14 +63,29 @@ static unsigned resolved_action;
 static uint8_t record_layer;
 static unsigned override_bypass;
 uint8_t ksl_qmk_override_layer(void){return resolved_action?runtime.active_layer:record_layer;}
+struct ksl_qmk_replay { bool observe, key, down; uint16_t code, age; unsigned pos; };
+static struct ksl_qmk_replay replay_state;
+bool ksl_qmk_replay_event(bool observe,uint16_t code,bool down,unsigned *pos,uint16_t *age){
+    bool *flag=observe?&replay_state.observe:&replay_state.key;
+    if(!*flag||resolved_action||replay_state.code!=code||replay_state.down!=down)return false;
+    *flag=false;
+    if(pos)*pos=replay_state.pos;
+    if(age)*age=replay_state.age;
+    return true;
+}
 static void replay(void *ctx,unsigned pos,uint16_t code,bool down,int64_t time){
-    (void)ctx;(void)pos;(void)time;
+    (void)ctx;
     // Re-enter the normal action pipeline so overrides/repeat see the resolved
     // modifier state, while the locale guard prevents buffering it twice.
     uint16_t previous_override=g_vial_magic_keycode_override;
+    struct ksl_qmk_replay previous_replay=replay_state;
+    int64_t delta=(time&&now>=time)?(now-time):0;
+    bool physical=!resolved_action;
+    replay_state=(struct ksl_qmk_replay){.observe=physical,.key=physical,.down=down,.code=code,.age=delta<0x8000?(uint16_t)delta:0,.pos=pos};
     g_vial_magic_keycode_override=code;bypass++;
     action_exec((keyevent_t){.type=KEY_EVENT,.key={.row=VIAL_MATRIX_MAGIC,.col=VIAL_MATRIX_MAGIC},.pressed=down,.time=timer_read()|1});
     bypass--;g_vial_magic_keycode_override=previous_override;
+    replay_state=previous_replay;
 }
 extern bool ks_pointer_action(uint16_t,bool);
 extern void ks_pointer_stop_jiggle(void);
@@ -164,9 +179,18 @@ void ks_timing_input(keyrecord_t *record) {
 void ks_timing_report(uint8_t mods,const uint8_t *keys,unsigned len,bool bitmap) {
     if(timing.session) kst_report(&timing,timer_read32(),mods,keys,len,bitmap);
 }
+static uint16_t qmk_dance_output(void *ctx,unsigned pos){
+    (void)ctx;
+#ifdef KEEBART_STUDIO_TAP_DANCE
+    extern uint16_t kst_resolved_output(unsigned);
+    return kst_resolved_output(pos);
+#else
+    (void)pos;return 0;
+#endif
+}
 static const struct ksl_io io;
 static void unicode_character(void *ctx,uint32_t c){(void)ctx;ksl_emit_unicode(&runtime,transaction.active,c,now,&io);}
-static const struct ksl_io io={.trace=timing_event,.unicode=unicode_character,.tap=tap,.sequence=sequence,.character=typing_character,.cancel_typing=typing_cancel,.action=action,.mods=effective_mods,.locks=host_locks,.wait=pause_tap,.replay=replay,.hand=hand,.stroke=stroke,.lookup=lookup,.layer=qmk_layer,.override=qmk_override,.note=repeat_note,.clear_weak=typing_begin_io};
+static const struct ksl_io io={.trace=timing_event,.unicode=unicode_character,.tap=tap,.sequence=sequence,.character=typing_character,.cancel_typing=typing_cancel,.action=action,.mods=effective_mods,.locks=host_locks,.wait=pause_tap,.replay=replay,.hand=hand,.stroke=stroke,.lookup=lookup,.layer=qmk_layer,.override=qmk_override,.note=repeat_note,.clear_weak=typing_begin_io,.dance_output=qmk_dance_output};
 #define KAR_LOCALE_RECORD() transaction.active
 #define KAR_LOCALE_COMPUTER() runtime.active
 #include "locales/repeat_port.inc"
