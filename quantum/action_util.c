@@ -282,6 +282,10 @@ void send_6kro_report(void) {
     /* Only send the report if there are changes to propagate to the host. */
     if (memcmp(keyboard_report, &last_report, sizeof(report_keyboard_t)) != 0) {
         memcpy(&last_report, keyboard_report, sizeof(report_keyboard_t));
+#if defined(KEEBART_STUDIO_TEST_ENABLE) && defined(KEEBART_STUDIO_LOCALES)
+        extern void ks_timing_report(uint8_t,const uint8_t *,unsigned,bool);
+        ks_timing_report(keyboard_report->mods,keyboard_report->keys,sizeof(keyboard_report->keys),false);
+#endif
         host_keyboard_send(keyboard_report);
     }
 #endif
@@ -296,6 +300,10 @@ void send_nkro_report(void) {
     /* Only send the report if there are changes to propagate to the host. */
     if (memcmp(nkro_report, &last_report, sizeof(report_nkro_t)) != 0) {
         memcpy(&last_report, nkro_report, sizeof(report_nkro_t));
+#if defined(KEEBART_STUDIO_TEST_ENABLE) && defined(KEEBART_STUDIO_LOCALES)
+        extern void ks_timing_report(uint8_t,const uint8_t *,unsigned,bool);
+        ks_timing_report(nkro_report->mods,nkro_report->bits,sizeof(nkro_report->bits),true);
+#endif
         host_nkro_send(nkro_report);
     }
 }

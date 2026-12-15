@@ -23,3 +23,5 @@ bool ksl_qmk_auto_shift_key(uint16_t);
 
 const uint8_t *ksl_qmk_persisted_locale(void);
 void ksl_qmk_persisted(void);
+void ks_timing_input(keyrecord_t *);
+void ks_timing_report(uint8_t,const uint8_t *,unsigned,bool);

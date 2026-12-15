@@ -150,9 +150,23 @@ static bool typing_character(void *,uint16_t,bool,bool);
 static void typing_cancel(void *);
 static void typing_begin_io(void *);
 static void repeat_note(void *,uint16_t,uint8_t);
+static struct kst_buffer timing;
+static void timing_event(unsigned pos,unsigned kind,uint16_t code,int64_t at) {
+    if(timing.session && pos<MATRIX_ROWS*MATRIX_COLS)
+        kst_add(&timing,pos,kind,code,kind==KST_DISPATCH?timer_read32():at);
+}
+void ks_timing_input(keyrecord_t *record) {
+    if(!timing.session || record->event.type!=KEY_EVENT) return;
+    keypos_t k=record->event.key;
+    if(k.row<MATRIX_ROWS && k.col<MATRIX_COLS)
+        timing_event(k.row*MATRIX_COLS+k.col,record->event.pressed?KST_DOWN:KST_UP,0,record->event.time);
+}
+void ks_timing_report(uint8_t mods,const uint8_t *keys,unsigned len,bool bitmap) {
+    if(timing.session) kst_report(&timing,timer_read32(),mods,keys,len,bitmap);
+}
 static const struct ksl_io io;
 static void unicode_character(void *ctx,uint32_t c){(void)ctx;ksl_emit_unicode(&runtime,transaction.active,c,now,&io);}
-static const struct ksl_io io={.unicode=unicode_character,.tap=tap,.sequence=sequence,.character=typing_character,.cancel_typing=typing_cancel,.action=action,.mods=effective_mods,.locks=host_locks,.wait=pause_tap,.replay=replay,.hand=hand,.stroke=stroke,.lookup=lookup,.layer=qmk_layer,.override=qmk_override,.note=repeat_note,.clear_weak=typing_begin_io};
+static const struct ksl_io io={.trace=timing_event,.unicode=unicode_character,.tap=tap,.sequence=sequence,.character=typing_character,.cancel_typing=typing_cancel,.action=action,.mods=effective_mods,.locks=host_locks,.wait=pause_tap,.replay=replay,.hand=hand,.stroke=stroke,.lookup=lookup,.layer=qmk_layer,.override=qmk_override,.note=repeat_note,.clear_weak=typing_begin_io};
 #define KAR_LOCALE_RECORD() transaction.active
 #define KAR_LOCALE_COMPUTER() runtime.active
 #include "locales/repeat_port.inc"
@@ -264,13 +278,19 @@ bool ksl_qmk_record(uint16_t code,keyrecord_t *record){
         }
         return true;
     }
+    // A combo candidate may have spent its entire Flow Tap window in
+    // process_combo. Use the physical clock just like the wireless port.
+    int64_t at=pos<MATRIX_ROWS*MATRIX_COLS && record->event.type==KEY_EVENT
+        ? kst_event_time(now,record->event.time) : now;
     if(held_shift){code=held_shift;pos=0x40000U+pos;}
-    return !ksl_event(&runtime,transaction.active,pos,code,record->event.pressed,now,get_mods(),host_keyboard_led_state().caps_lock,&io);
+    return !ksl_event(&runtime,transaction.active,pos,code,record->event.pressed,at,get_mods(),host_keyboard_led_state().caps_lock,&io);
 }
 static bool persist(const uint8_t *record){return ksm_save_locale(record);}
 void ksl_qmk_task(void){
     rgb_task();
     ksr_live_state_tick();
+    if(timing.session) kst_expire(&timing,timer_read32(),vial_unlocked && !vial_unlock_in_progress &&
+        usb_device_state_get_configure_state()==USB_DEVICE_STATE_CONFIGURED && is_keyboard_master());
     init();clock_update();
     static uint32_t sent_at;static uint8_t sent_factor=255;static uint32_t sent_indicators;
     uint8_t factor=ksl_qmk_lighting_factor();
@@ -306,6 +326,12 @@ bool ksl_qmk_extra_combo(unsigned index,uint16_t out[5]) { init(); return ksl_ex
 void ksl_qmk_handle(uint8_t *data,bool internal){
     uint8_t input[32];memcpy(input,data,32);memset(data+6,0,26);
     if(memcmp(input,"\xcaKB\x01\xe2",5)||input[6]>1){data[6]=KSL_INVALID;return;}
+    if(input[7]==10){
+        if(internal || input[6]){data[6]=KSL_INVALID;return;}
+        data[6]=kst_request(&timing,input,data,timer_read32(),vial_unlocked && !vial_unlock_in_progress &&
+            !ksr_reset_busy() && is_keyboard_master() && usb_device_state_get_configure_state()==USB_DEVICE_STATE_CONFIGURED);
+        return;
+    }
     if(input[6]){
         if(internal||!is_keyboard_master()){data[6]=KSL_INVALID;return;}
         input[6]=0;uint8_t answer[32];

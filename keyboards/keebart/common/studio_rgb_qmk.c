@@ -243,8 +243,30 @@ void keyboard_post_init_kb(void) {
     studio_transport_ready();
 #endif
 }
+#ifdef KEEBART_STUDIO_IDENTITY
+#include "pico/bootrom.h"
+#include "studio_picoboot.h"
+static ks_boot_t usb_boot;
+static bool usb_boot_blocked(void) {
+    return !is_keyboard_master() || vial_unlock_in_progress || ksr_reset_busy() ||
+           ksr.saving || ksr.remote_save || ksm_busy();
+}
+static uint8_t usb_boot_row(void) { return is_keyboard_left() ? 0 : MATRIX_ROWS / 2; }
+static void usb_boot_tick(uint32_t now) {
+    if (!ks_boot_active(&usb_boot, now)) return;
+    ks_boot_sample(&usb_boot, now, matrix_is_on(usb_boot_row(), 1), usb_boot_blocked());
+    // Give the final HID acknowledgement time to leave before disconnecting.
+    if (usb_boot.confirmed && now - usb_boot.reboot >= 160) {
+        if (usb_boot_blocked()) { usb_boot = (ks_boot_t){0}; return; }
+        reset_usb_boot(0, 1); // PICOBOOT only. Physical BOOT+RESET still exposes UF2.
+    }
+}
+#endif
 void housekeeping_task_kb(void) {
     uint32_t now = timer_read32();
+#ifdef KEEBART_STUDIO_IDENTITY
+    usb_boot_tick(now);
+#endif
 #ifdef KEEBART_STUDIO_MACROS
     kdg_qmk_task();
     if (is_keyboard_master()) { ksm_task(); kst_task(); }
@@ -276,6 +298,11 @@ void housekeeping_task_kb(void) {
 #ifdef KEEBART_STUDIO_TEST_ENABLE
 // The master processes both halves' encoder-map events, even for non-HID actions.
 bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
+#ifdef KEEBART_STUDIO_IDENTITY
+    // Do not type the confirmation key into the focused application.
+    if (usb_boot.armed && usb_boot.released && IS_KEYEVENT(record->event) &&
+        record->event.key.row == usb_boot_row() && record->event.key.col == 1) return false;
+#endif
 #if defined(OLED_ENABLE) && (KSR_LAYOUT_ID == 0x0004 || KSR_LAYOUT_ID == 0x0005)
     extern void ksh_oled_record(uint16_t, keyrecord_t *);
     ksh_oled_record(keycode, record);
@@ -303,9 +330,13 @@ bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
 #ifdef KEEBART_STUDIO_TAP_DANCE
 bool process_record_user(uint16_t keycode,keyrecord_t *record){return keycode!=KS_RESET_KEY && kst_key(keycode,record);}
 #endif
+#ifdef KEEBART_STUDIO_MACROS
+#include "studio_fingerprint.h"
+#endif
 void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
     if (length != 32 || data[0] != KSR_COMMAND) { if (length) data[0] = 0xFF; return; }
 #ifdef KEEBART_STUDIO_MACROS
+    if (data[4] == 0xf3) {ks_fingerprint(data);return;}
     if (data[4] == 0xe2) {ksl_qmk_handle(data,false);return;}
     if (data[4] == 0xe1) {ksn_handle(data,false);return;}
     if (data[4] == 0xf1) {kdg_qmk_handle(data,false);return;}
@@ -314,6 +345,13 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
 #ifdef KEEBART_STUDIO_TEST_ENABLE
     if (data[4] == 0xe3) {ksr_led_test_handle(data,false);return;}
     if (data[4] == 0xe4) {ksr_live_state_handle(data);return;}
+#endif
+#ifdef KEEBART_STUDIO_IDENTITY
+    if (data[4] == 0xf2) {
+        usb_boot_tick(timer_read32());
+        ks_boot_request(&usb_boot, data, timer_read32(), is_keyboard_left() ? 1 : 2, usb_boot_blocked());
+        return;
+    }
 #endif
     if (data[4] == 0xf0) {release_reply(data,false);return;}
     // This narrowly namespaced handler changes only LED palettes/mode.
