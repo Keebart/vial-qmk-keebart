@@ -93,7 +93,11 @@ void ksm_abort(void){staging=false;}
 void ksm_task(void){
     uint32_t now=timer_read32();clock_ms+=(uint32_t)(now-last_clock);last_clock=now;
     if(staging && (uint32_t)(now-stage_at)>10000)ksm_abort();
-    if(usb_device_state_get_configure_state()!=USB_DEVICE_STATE_CONFIGURED){km_cancel(&vm,emit,NULL);ksm_abort();}else{vm.step_ms=ksl_qmk_macro_delay();km_tick(&vm,clock_ms,emit,NULL);}
+    if(usb_device_state_get_configure_state()!=USB_DEVICE_STATE_CONFIGURED){km_cancel(&vm,emit,NULL);ksm_abort();}else{
+        vm.step_ms=ksl_qmk_macro_delay();
+        // Wait for the previous Unicode sequence before advancing the macro.
+        km_tick_text(&vm,clock_ms,emit,ksl_qmk_text,NULL);
+    }
 }
 bool ksm_key(uint16_t code,bool down){if(code==KC_ESC && down && (vm.active || vm.held_count)){km_cancel(&vm,emit,NULL);return false;}return true;}
 
