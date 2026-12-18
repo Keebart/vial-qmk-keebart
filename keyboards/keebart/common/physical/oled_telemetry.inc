@@ -10,7 +10,9 @@
 struct ksh_oled_state {
     uint32_t left, right, uptime;
     uint16_t keycode;
-    uint8_t wpm, awake, computer, layer, mods, locks;
+    uint8_t wpm;
+    uint8_t awake : 1, swap_displays : 1, reserved : 6;
+    uint8_t computer, layer, mods, locks;
 };
 _Static_assert(sizeof(struct ksh_oled_state) == 20, "OLED wire size");
 static struct ksh_oled_state g_local, g_remote, g_display;
@@ -78,7 +80,9 @@ static void ksh_oled_snapshot(void) {
         g_display.uptime = timer_read32();
         g_display.wpm = get_current_wpm();
         extern bool ksl_qmk_display_idle(void);
+        extern bool ksl_qmk_swap_displays(void);
         g_display.awake = !ksl_qmk_display_idle();
+        g_display.swap_displays = ksl_qmk_swap_displays();
         g_display.layer = get_highest_layer(layer_state | default_layer_state);
         g_display.mods = ksh_oled_pack_mods();
         g_display.locks = ksh_oled_pack_locks();
@@ -106,6 +110,7 @@ void housekeeping_task_user(void) {
     ksh_oled_snapshot();
     bool changed = g_display.left != last_sent.left || g_display.right != last_sent.right ||
                    g_display.keycode != last_sent.keycode || g_display.awake != last_sent.awake ||
+                   g_display.swap_displays != last_sent.swap_displays ||
                    g_display.layer != last_sent.layer || g_display.mods != last_sent.mods ||
                    g_display.locks != last_sent.locks;
     if (!changed && elapsed < 500u) return;

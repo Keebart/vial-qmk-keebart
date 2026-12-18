@@ -31,6 +31,7 @@ static uint8_t peer_factor=255;
 static uint32_t peer_indicators;
 static uint32_t peer_factor_time;
 bool ksl_qmk_display_idle(void);
+bool ksl_qmk_swap_displays(void);
 #include "locales/rgb_port.inc"
 static struct kso_capture os_capture;
 static uint32_t os_applied_epoch=UINT32_MAX;
@@ -414,6 +415,8 @@ uint16_t get_autoshift_timeout(uint16_t code,keyrecord_t *record){
     (void)code;(void)record;const uint8_t *t=ksl_qmk_typing();return t[2]|(uint16_t)t[3]<<8;
 }
 
+#include "locales/power_policy.h"
+bool ksl_qmk_swap_displays(void){init();return (kspw_flags(transaction.active)&KSPW_SWAP_DISPLAYS)!=0;}
 bool ksl_qmk_display_idle(void){init();uint32_t idle=kspw_idle_ms(transaction.active);return kspw_display_off(transaction.active)&&idle!=UINT32_MAX&&last_input_activity_elapsed()>=idle;}
 
 // Name and macro-bank saves carry the current master lighting state with them.

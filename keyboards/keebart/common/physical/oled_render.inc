@@ -130,6 +130,7 @@ bool oled_task_user(void) {
 
     // Immediate redraw on any interactive input change; smooth 20 Hz ambient cadence otherwise.
     bool state_changed = !g_frame_rendered ||
+                         g_display.swap_displays != g_rendered_state.swap_displays ||
                          g_display.left != g_rendered_state.left ||
                          g_display.right != g_rendered_state.right ||
                          g_display.keycode != g_rendered_state.keycode ||
@@ -142,7 +143,7 @@ bool oled_task_user(void) {
 
     kso_state_t state;
     memset(&state, 0, sizeof(state));
-    state.is_left = is_keyboard_left();
+    state.is_left = is_keyboard_left() != (g_display.swap_displays != 0);
     state.layer = g_display.layer;
     state.mods = g_display.mods;
     state.locks = g_display.locks;
