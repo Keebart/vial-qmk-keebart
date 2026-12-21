@@ -4,6 +4,8 @@ ifeq ($(strip $(KEEBART_STUDIO_RGB_ENABLE)),yes)
     OPT_DEFS += -DKEEBART_STUDIO_RGB_ENABLE -DCRT0_EXTRA_CORES_NUMBER=0
     COMMON_VPATH += keyboards/keebart/common
     ifeq ($(strip $(KEYMAP)),studio)
+        # Select the Studio main-thread stack rules before ChibiOS's default.
+        LDFLAGS += -Lkeyboards/keebart/common/studio_ld
         NKRO_ENABLE = yes
         OPT_DEFS += -DKEEBART_STUDIO_PHYSICAL
         SRC += keyboards/keebart/common/physical/physical.c keyboards/keebart/common/physical/compact.c keyboards/keebart/common/studio_physical.c
