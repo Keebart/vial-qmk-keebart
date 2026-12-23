@@ -15,7 +15,7 @@ typedef struct {
     uint8_t retry_count, rpc_sequence;
     uint32_t retry_at;
 #endif
-    bool saving, remote_save, boot_sync;
+    bool saving, remote_save, boot_sync, usb_indicator;
     uint32_t job_started;
 } ksr_engine_t;
 extern ksr_engine_t ksr;

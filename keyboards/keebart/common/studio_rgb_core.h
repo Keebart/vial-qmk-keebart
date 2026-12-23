@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "locales/extended.h"
 
 #define KSR_VERSION 1
 #ifdef KEEBART_STUDIO_LAYER_LIGHTING
@@ -59,16 +60,10 @@ enum ksr_status ksr_write(ksr_stage_t *s, uint16_t offset, const uint8_t *p, uin
 enum ksr_status ksr_validate(ksr_stage_t *s);
 void ksr_header(uint8_t *h, uint16_t layout, uint8_t leds, const ksr_stage_t *s);
 static inline bool ksr_indicator_rule_valid(uint8_t rule) {
-    return !rule || (rule <= 128u && !(rule & (rule - 1u))) || (rule >= 129u && rule <= 138u);
+    return rule != KSE_RULE_BLUETOOTH_OUTPUT && kse_indicator_rule_valid(rule);
 }
 static inline uint32_t ksr_indicator_bit(uint8_t rule) {
-    if (!rule) return 0u;
-    if (rule <= 128u && !(rule & (rule - 1u))) return (uint32_t)rule;
-    if (rule >= 129u && rule <= 133u) return (uint32_t)(1u << (rule - 121u));
-    if (rule == 134u) return 0xe000u;
-    if (rule >= 135u && rule <= 137u) return (uint32_t)(1u << (13u + (rule - 135u)));
-    if (rule == 138u) return 0x00010000u;
-    return 0u;
+    return rule == KSE_RULE_BLUETOOTH_OUTPUT ? 0u : kse_indicator_rule_bit(rule);
 }
 bool ksr_indicators_valid(const uint8_t *data, uint16_t length, uint8_t leds);
 bool ksr_slot_valid(const uint8_t *slot, uint16_t layout, uint8_t leds);

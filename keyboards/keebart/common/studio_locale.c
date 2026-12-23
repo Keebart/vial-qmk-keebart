@@ -9,6 +9,7 @@
 #include "studio_reset.h"
 #include "physical/physical.h"
 #include "studio_rgb.h"
+#include "locales/qmk.h"
 #include "locales/locale_protocol.h"
 #include "locales/locale_runtime.h"
 #include "locales/power.h"
@@ -212,7 +213,16 @@ bool ksl_qmk_leader_live(uint8_t *count,uint32_t *match_mask){init();return ksl_
 static void clock_update(void);
 uint8_t ksl_qmk_leader_feedback(uint8_t *matched_index){init();clock_update();return ksl_leader_feedback(&runtime,now,matched_index);}
 void ksl_qmk_repeat_last(uint16_t *code,uint8_t *mods){init();if(code)*code=repeat_state.last;if(mods)*mods=repeat_state.mods;}
-uint32_t ksl_qmk_extra_indicators(void){init();if(!is_keyboard_master())return timer_elapsed32(peer_factor_time)<2000?peer_indicators:0;return ksl_extra_indicators(&runtime,now)|(ksm_running()?KSE_INDICATOR_MACRO_PLAYING:0u)|kse_status_indicators(is_caps_word_on(),get_oneshot_mods()|get_oneshot_locked_mods());}
+uint32_t ksl_qmk_extra_indicators(void) {
+    init();
+    if (!is_keyboard_master()) return timer_elapsed32(peer_factor_time) < 2000 ? peer_indicators : 0;
+    uint32_t output = ksr.usb_indicator
+        ? kse_output_indicator(true, usb_device_state_get_configure_state() == USB_DEVICE_STATE_CONFIGURED)
+        : 0;
+    return output | ksl_extra_indicators(&runtime, now) |
+           (ksm_running() ? KSE_INDICATOR_MACRO_PLAYING : 0u) |
+           kse_status_indicators(is_caps_word_on(), get_oneshot_mods() | get_oneshot_locked_mods());
+}
 uint16_t ksl_qmk_binding(uint16_t code,uint8_t layer,uint8_t row,uint8_t col){
     init();
     if(layer>=DYNAMIC_KEYMAP_LAYER_COUNT||row>=MATRIX_ROWS||col>=MATRIX_COLS)return 0;
@@ -249,11 +259,35 @@ void ksl_qmk_key_label(uint16_t code,unsigned computer,char *out,size_t size) {
     ksl_key_label(transaction.active,computer,code,actions,out,size);
 }
 
+uint8_t ksl_qmk_computer_name(unsigned index, uint8_t *count, char name[33]) {
+    init();
+    return ksl_display_computer(transaction.active, index, count, name);
+}
 void ksl_qmk_layer_name(unsigned layer, char *out, size_t size) { init(); ksl_layer_name(transaction.active, layer, out, size); }
 #endif
 uint16_t ksl_qmk_encoder_binding(uint16_t code){init();return ksl_binding(transaction.active,runtime.active,code);}
 static void clock_update(void){uint32_t current=timer_read32();now+=(uint32_t)(current-previous);previous=current;}
-void ksl_qmk_reset(void){rollover=(struct ksn_mode){0};ksr_live_state_disarm();ks_pointer_stop_jiggle();repeat_cancel();memset(cached_bindings,0,sizeof(cached_bindings));memset(previous_matrix,0,sizeof(previous_matrix));eeconfig_update_kb(0);eeconfig_update_user(0);initialized=false;init();}
+uint8_t ksl_qmk_encoder_mask(void) {
+    init();
+    return ksl_encoder_mask(transaction.active);
+}
+bool ksl_qmk_reset(uint8_t encoders) {
+    rollover = (struct ksn_mode){0};
+    ksr_live_state_disarm();
+    ks_pointer_stop_jiggle();
+    repeat_cancel();
+    memset(cached_bindings, 0, sizeof(cached_bindings));
+    memset(previous_matrix, 0, sizeof(previous_matrix));
+    eeconfig_update_kb(0);
+    eeconfig_update_user(0);
+    initialized = false;
+    init();
+    if (!encoders) return true;
+    if (!ksl_stock_encoders(transaction.active, encoders, KSR_EXPECTED_ENCODERS) ||
+        !ksm_save_locale(transaction.active)) return false;
+    ksl_qmk_persisted();
+    return true;
+}
 bool ksl_qmk_text(void *ctx,uint32_t c){(void)ctx;init();clock_update();return ksl_text(&runtime,transaction.active,c,now,&io);}
 bool ksl_qmk_code(uint16_t code,bool down){
     if(!ksl_supported(code))return false;

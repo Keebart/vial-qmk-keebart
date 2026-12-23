@@ -44,6 +44,9 @@ typedef struct {
     uint32_t now_ms;
     char layer_name[33];
     char last_key[33];
+    uint8_t computer;       /* Active Studio bindings, 1..6. Zero when unavailable. */
+    uint8_t computer_count; /* Number of configured Studio computers. */
+    char computer_name[33]; /* NUL-terminated display label, independent of the BT slot. */
 } kso_state_t;
 
 /* Implemented by each OLED preset module. */

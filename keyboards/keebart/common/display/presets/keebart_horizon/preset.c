@@ -175,8 +175,12 @@ static void render_left(kso_canvas_t *c, const kso_state_t *s) {
         }
     }
 
-    /* Whisper-thin dotted divider */
-    for (int x = 10; x <= 53; x += 3) kso_px(c, x, 35, true);
+    if (s->computer_count > 1 && s->computer) {
+        const char pc[] = {'P', 'C', (char)('0' + s->computer), 0};
+        kso_draw_text_centered(c, 32, 32, pc, true);
+    } else {
+        for (int x = 10; x <= 53; x += 3) kso_px(c, x, 35, true);
+    }
 
     /* 3. Sculptural 2x2 Live Modifier Keycaps */
     draw_mod_tile(c, 4, 41, (s->mods & KSO_MOD_SHIFT) != 0, ICON_SHIFT_9X9, 9, 9);

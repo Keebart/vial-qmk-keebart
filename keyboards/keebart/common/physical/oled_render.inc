@@ -14,6 +14,7 @@ static const uint16_t SPLASH_DURATION_MS = 2500;
 #endif
 #include KEEBART_OLED_PRESET_FILE
 
+extern uint8_t ksl_qmk_computer_name(unsigned, uint8_t *, char [33]);
 extern void ksl_qmk_layer_name(unsigned, char *, size_t);
 
 static bool g_oled_init_done = false;
@@ -134,6 +135,7 @@ bool oled_task_user(void) {
                          g_display.left != g_rendered_state.left ||
                          g_display.right != g_rendered_state.right ||
                          g_display.keycode != g_rendered_state.keycode ||
+                         g_display.active_computer != g_rendered_state.active_computer ||
                          g_display.layer != g_rendered_state.layer ||
                          g_display.mods != g_rendered_state.mods ||
                          g_display.locks != g_rendered_state.locks;
@@ -144,6 +146,8 @@ bool oled_task_user(void) {
     kso_state_t state;
     memset(&state, 0, sizeof(state));
     state.is_left = is_keyboard_left() != (g_display.swap_displays != 0);
+    if (g_display.active_computer)
+        state.computer = ksl_qmk_computer_name(g_display.active_computer - 1u, &state.computer_count, state.computer_name);
     state.layer = g_display.layer;
     state.mods = g_display.mods;
     state.locks = g_display.locks;

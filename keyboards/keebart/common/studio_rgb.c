@@ -4,10 +4,17 @@
 #include <string.h>
 ksr_engine_t ksr;
 static void packet(uint8_t *p, uint8_t op) { memset(p, 0, KSR_PACKET); p[0] = KSR_COMMAND; p[1] = 'K'; p[2] = 'B'; p[3] = KSR_VERSION; p[4] = op; }
+// Cache this on palette changes so an unused output indicator never adds split traffic.
+static bool has_usb_indicator(void) {
+    for (unsigned i = KSR_RGB_LENGTH(ksr.leds); i + 4 <= ksr.length; i += 4)
+        if (ksr.active[i] == KSE_RULE_USB_OUTPUT) return true;
+    return false;
+}
 static void activate(void) {
     uint8_t old_mode = ksr.mode;
     memcpy(ksr.active, ksr.stage.data, ksr.length);
     ksr.active_generation = ksr.stage.generation; ksr.active_crc = ksr.stage.crc; ksr.mode = ksr.stage.mode;
+    ksr.usb_indicator = has_usb_indicator();
     ksr_platform_mode_changed(old_mode, ksr.mode);
 }
 void ksr_init(uint16_t layout, uint8_t leds) {
@@ -18,6 +25,7 @@ void ksr_init(uint16_t layout, uint8_t leds) {
     const uint8_t *saved = ksr_platform_saved();
     if (saved) { memcpy(ksr.active, saved + KSR_HEADER_SIZE, ksr_get16(saved + 10)); ksr.mode = saved[16]; ksr.active_generation = ksr_get32(saved + 12); }
     ksr.active_crc = ksr_crc32(ksr.active, ksr.length);
+    ksr.usb_indicator = has_usb_indicator();
 }
 static bool same_saved(void) {
     const uint8_t *s = ksr_platform_saved();

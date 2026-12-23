@@ -163,6 +163,9 @@ enum ksr_status ksr_platform_factory_reset(void) {
     }
     selected = -1;
 #ifdef KEEBART_STUDIO_MACROS
+#ifdef KEEBART_STUDIO_LOCALES
+    uint8_t encoders = ksl_qmk_encoder_mask();
+#endif
     if (!ksm_reset()) return KSR_IO;
     ksp_qmk_reset();
 #endif
@@ -170,7 +173,7 @@ enum ksr_status ksr_platform_factory_reset(void) {
     extern void ksn_reset(void);
     ksn_reset();
 #ifdef KEEBART_STUDIO_LOCALES
-    ksl_qmk_reset();
+    if (!ksl_qmk_reset(encoders)) return KSR_IO;
 #endif
 #endif
     clear_keyboard();
