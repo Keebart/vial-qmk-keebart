@@ -87,6 +87,20 @@ bool __wrap_oled_off(void) {
     return __real_oled_off();
 }
 
+// Gate the whole task, including the driver's dirty-block flush which calls
+// oled_on() independently of oled_task_user. The peer may still have an
+// awake snapshot from before suspend because normal RPCs stop during sleep.
+void __real_oled_task(void);
+void __wrap_oled_task(void) {
+    if (!g_oled_init_done) return;
+    if (rgb_matrix_get_suspend_state()) {
+        if (is_oled_on()) oled_off();
+        g_frame_rendered = false;
+        return;
+    }
+    __real_oled_task();
+}
+
 oled_rotation_t oled_init_user(oled_rotation_t rotation) {
     (void)rotation;
 #if KSR_LAYOUT_ID == 0x0004

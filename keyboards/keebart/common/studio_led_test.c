@@ -5,6 +5,7 @@
 #include "led_test/led_test.h"
 static struct kslt_state led_test;
 uint8_t ksr_led_test_channel(void) {
+    if (rgb_matrix_get_suspend_state()) return 0;
     bool slave=!is_keyboard_master();
     if(slave)split_shared_memory_lock();
     uint8_t channel=kslt_channel(&led_test,timer_read32());

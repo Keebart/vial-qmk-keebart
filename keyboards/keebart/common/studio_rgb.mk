@@ -23,7 +23,7 @@ ifeq ($(strip $(KEEBART_STUDIO_RGB_ENABLE)),yes)
             KEYCODE_STRING_ENABLE = yes
             OPT_DEFS += -DOLED_TIMEOUT=0 -DOLED_FADE_OUT -DSPLIT_TRANSACTION_IDS_USER=KSH_OLED_SYNC
             COMMON_VPATH += keyboards/keebart/common/display
-            LDFLAGS += -Wl,--wrap=oled_init,--wrap=oled_off
+            LDFLAGS += -Wl,--wrap=oled_init,--wrap=oled_off,--wrap=oled_task
         endif
         OPT_DEFS += -DKEEBART_STUDIO_LAYER_LIGHTING
         MOUSEKEY_ENABLE = yes

@@ -3,6 +3,8 @@
 #define KSH_MODEL KSR_LAYOUT_ID
 #include "physical/record.inc"
 #include "split_util.h"
+#include "usb_device_state.h"
+#include "physical/usb_sleep.inc"
 // Avoid stalling the master on split serial timeouts during bootmagic_scan(),
 // which runs inside keyboard_init() before oled_init() and before the slave
 // starts its serial receiver in split_post_init().
