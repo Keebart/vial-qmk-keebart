@@ -154,6 +154,8 @@ bool oled_task_user(void) {
     state.wpm = g_display.wpm;
     state.left_presses = g_display.left;
     state.right_presses = g_display.right;
+    state.key_press_count = g_display.left + g_display.right;
+    ksh_display_unpack(g_display.position, &state.last_key_column, &state.last_key_row);
     state.last_press_ms = g_last_press_ms;
     state.now_ms = timer_read32();
     ksh_oled_format_layer(state.layer, state.layer_name, sizeof(state.layer_name));

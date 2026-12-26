@@ -5,6 +5,7 @@
 #include "studio_reset.h"
 #include "locales/locale.h"
 #include "oled_preset.h"
+#include "physical/display_position.h"
 #include <stdio.h>
 
 struct ksh_oled_state {
@@ -12,9 +13,9 @@ struct ksh_oled_state {
     uint16_t keycode;
     uint8_t wpm;
     uint8_t awake : 1, swap_displays : 1, active_computer : 3, reserved : 3;
-    uint8_t computer, layer, mods, locks;
+    uint8_t computer, layer, mods, locks, position;
 };
-_Static_assert(sizeof(struct ksh_oled_state) == 20, "OLED wire size");
+_Static_assert(sizeof(struct ksh_oled_state) == 24, "OLED wire size");
 static struct ksh_oled_state g_local, g_remote, g_display;
 static uint32_t g_seen_presses, g_last_press_ms;
 extern uint16_t ksl_qmk_display_code(uint16_t code);
@@ -64,6 +65,7 @@ void ksh_oled_record(uint16_t code, keyrecord_t *record) {
     held[row]|=bit;
     if (row < MATRIX_ROWS / 2) g_local.left++;
     else g_local.right++;
+    g_local.position = ksh_display_matrix(KSR_LAYOUT_ID, row, record->event.key.col);
     g_local.keycode = code;
     g_local.computer = ksl_qmk_display_computer();
 }
