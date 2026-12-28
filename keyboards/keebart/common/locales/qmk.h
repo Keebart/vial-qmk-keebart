@@ -4,6 +4,8 @@ bool ksl_qmk_text(void *,uint32_t);
 void ksl_qmk_macro_mods(uint8_t);
 bool ksl_qmk_code(uint16_t,bool);
 bool ksl_qmk_record(uint16_t,keyrecord_t *);
+bool ksl_qmk_oneshot(uint16_t,keyrecord_t *);
+bool ksl_qmk_direct_replay(keyrecord_t *);
 bool ksl_qmk_layer_tap(uint16_t);
 void ksl_qmk_task(void);
 uint8_t ksl_qmk_encoder_mask(void);

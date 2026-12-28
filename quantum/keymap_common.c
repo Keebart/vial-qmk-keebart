@@ -143,7 +143,7 @@ action_t action_for_keycode(uint16_t keycode) {
         case QK_ONE_SHOT_MOD ... QK_ONE_SHOT_MOD_MAX:;
             // OSM(mod) - One-shot mod
             mod = mod_config(QK_ONE_SHOT_MOD_GET_MODS(keycode));
-#if defined(NO_ACTION_TAPPING) || defined(NO_ACTION_ONESHOT)
+#if defined(NO_ACTION_TAPPING) || defined(NO_ACTION_ONESHOT) || defined(KEEBART_STUDIO_LOCALES)
             action.code = ACTION_MODS(mod);
 #else  // defined(NO_ACTION_TAPPING) || defined(NO_ACTION_ONESHOT)
             action.code = ACTION_MODS_ONESHOT(mod);

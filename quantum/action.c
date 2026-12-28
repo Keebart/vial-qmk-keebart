@@ -132,6 +132,13 @@ if (QS_oneshot_timeout > 0) {
     }
 #    endif
     if (IS_NOEVENT(record.event) || pre_process_record_quantum(&record)) {
+#    ifdef KEEBART_STUDIO_LOCALES
+        extern bool ksl_qmk_direct_replay(keyrecord_t *);
+        if (ksl_qmk_direct_replay(&record)) {
+            process_record(&record);
+            return;
+        }
+#    endif
         action_tapping_process(record);
     }
 #else

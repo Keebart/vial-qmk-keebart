@@ -382,6 +382,7 @@ bool process_record_quantum_helper(uint16_t keycode, keyrecord_t *record) {
 #endif
 #ifdef KEEBART_STUDIO_LOCALES
             ksl_qmk_record(keycode, record) &&
+            ksl_qmk_oneshot(keycode, record) &&
             kar_qmk_record(keycode, record) &&
 #elif defined(REPEAT_KEY_ENABLE)
             process_last_key(keycode, record) && process_repeat_key(keycode, record) &&

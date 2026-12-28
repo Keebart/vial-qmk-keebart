@@ -12,6 +12,7 @@
 #include "locales/qmk.h"
 #include "locales/locale_protocol.h"
 #include "locales/locale_runtime.h"
+#include "oneshot.h"
 #include "locales/power.h"
 #include "eeconfig.h"
 #include <string.h>
@@ -24,6 +25,9 @@ extern void ksr_live_state_overlay_toggle(bool);
 extern void ksr_live_state_tick(void);
 extern void ksr_live_state_disarm(void);
 static struct ksl_transaction transaction;
+// Wired profile status. A held key is a definite refusal, distinct from an
+// in-flight flash operation (BUSY) or a lost commit acknowledgement.
+enum { KSL_KEYS_HELD = 6 };
 static struct ksl_runtime runtime;
 static struct kspw_state power_state;
 static bool initialized;
@@ -67,6 +71,16 @@ static unsigned override_bypass;
 uint8_t ksl_qmk_override_layer(void){return resolved_action?runtime.active_layer:record_layer;}
 struct ksl_qmk_replay { bool observe, key, down; uint16_t code, age; unsigned pos; };
 static struct ksl_qmk_replay replay_state;
+// A replay can run inside QMK's waiting-buffer drain. Re-entering that drain
+// advances its tail twice and can resend old presses without their releases.
+// Pin the binding before the temporary Vial override goes out of scope.
+bool ksl_qmk_direct_replay(keyrecord_t *record) {
+    if (!bypass || record->event.key.row != VIAL_MATRIX_MAGIC ||
+        g_vial_magic_keycode_override != replay_state.code ||
+        record->event.pressed != replay_state.down) return false;
+    record->keycode = replay_state.code;
+    return !is_tap_record(record);
+}
 bool ksl_qmk_replay_event(bool observe,uint16_t code,bool down,unsigned *pos,uint16_t *age){
     bool *flag=observe?&replay_state.observe:&replay_state.key;
     if(!*flag||resolved_action||replay_state.code!=code||replay_state.down!=down)return false;
@@ -267,6 +281,60 @@ void ksl_qmk_layer_name(unsigned layer, char *out, size_t size) { init(); ksl_la
 #endif
 uint16_t ksl_qmk_encoder_binding(uint16_t code){init();return ksl_binding(transaction.active,runtime.active,code);}
 static void clock_update(void){uint32_t current=timer_read32();now+=(uint32_t)(current-previous);previous=current;}
+
+// Studio resolves OSM after the layer decision, using the same physical
+// position and event clock as the wireless port. QMK owns consumption of
+// pending modifiers by reports, overrides and Caps Word.
+static struct ks_oneshot_state osm;
+static void osm_add(void *ctx, uint8_t mods) { (void)ctx; add_mods(mods); }
+static void osm_del(void *ctx, uint8_t mods) { (void)ctx; del_mods(mods); }
+static const struct ks_oneshot_io osm_io = {.register_mods= osm_add, .unregister_mods= osm_del};
+
+static void osm_publish(uint8_t previous_mods) {
+    if (get_oneshot_mods() != osm.oneshot_mods) set_oneshot_mods(osm.oneshot_mods);
+    if (get_oneshot_locked_mods() != osm.locked_mods) set_oneshot_locked_mods(osm.locked_mods);
+    if (previous_mods != osm.real_mods) send_keyboard_report();
+}
+
+static void osm_cancel(void) {
+    uint8_t mods = osm.real_mods;
+    ks_oneshot_cancel(&osm, &osm_io);
+    osm_publish(mods);
+}
+
+bool ksl_qmk_oneshot(uint16_t code, keyrecord_t *record) {
+    if (!keymap_config.oneshot_enable) return true;
+    bool down = record->event.pressed;
+    uint8_t mods = osm.real_mods;
+    osm.oneshot_mods = get_oneshot_mods();
+    if (!ks_oneshot_is_code(code)) {
+        ks_oneshot_before_key(&osm, code, down, &osm_io);
+        osm_publish(mods);
+        return true;
+    }
+    unsigned pos = record->event.key.row * MATRIX_COLS + record->event.key.col;
+    int64_t at = kst_event_time(now, record->event.time);
+    if (record->event.key.row == VIAL_MATRIX_MAGIC || record->event.type == COMBO_EVENT) {
+        pos = bypass && !resolved_action ? replay_state.pos : 0x10000u + code;
+        at = bypass ? now - replay_state.age : now;
+    }
+    uint16_t mapped = QK_ONE_SHOT_MOD | mod_config(QK_ONE_SHOT_MOD_GET_MODS(code));
+    ks_oneshot_event(&osm, pos, mapped, down, at, ksl_hold_term(transaction.active),
+                     ksl_oneshot_timeout(transaction.active), ksl_oneshot_tap_toggle(transaction.active), &osm_io);
+    osm_publish(mods);
+    return false;
+}
+
+static void osm_task(void) {
+    if (!keymap_config.oneshot_enable || usb_device_state_get_configure_state() != USB_DEVICE_STATE_CONFIGURED) {
+        osm_cancel();
+        return;
+    }
+    uint8_t mods = osm.real_mods;
+    osm.oneshot_mods = get_oneshot_mods();
+    ks_oneshot_tick(&osm, now, ksl_hold_term(transaction.active), ksl_oneshot_timeout(transaction.active), &osm_io);
+    osm_publish(mods);
+}
 uint8_t ksl_qmk_encoder_mask(void) {
     init();
     return ksl_encoder_mask(transaction.active);
@@ -274,6 +342,7 @@ uint8_t ksl_qmk_encoder_mask(void) {
 bool ksl_qmk_reset(uint8_t encoders) {
     rollover = (struct ksn_mode){0};
     ksr_live_state_disarm();
+    osm_cancel();
     ks_pointer_stop_jiggle();
     repeat_cancel();
     memset(cached_bindings, 0, sizeof(cached_bindings));
@@ -374,12 +443,19 @@ void ksl_qmk_task(void){
     }
     if(usb_device_state_get_configure_state()==USB_DEVICE_STATE_CONFIGURED)os_task();
     if(usb_device_state_get_configure_state()!=USB_DEVICE_STATE_CONFIGURED){repeat_cancel();ksl_cancel(&runtime,&io);}
+    if (guarded && transaction.pending) {
+        // A key can go down during staging. End this transaction before any
+        // flash write so releasing the key cannot apply it after an error.
+        transaction.result = KSL_KEYS_HELD;
+        transaction.pending = false;
+    }
     if(!vial_unlock_in_progress&&!ksr_reset_busy()&&!guarded){
         unsigned active=runtime.active;
         bool pending=transaction.pending;ksl_commit(&transaction,persist);
         if(pending&&transaction.result==KSL_OK){kspw_committed(&power_state,ksm_locale_generation());ksl_cancel(&runtime,&io);ksl_runtime_reload(&runtime,transaction.active);if(active<transaction.active[4])runtime.active=active;extern void vial_reload_studio_combos(void);vial_reload_studio_combos();}
     }
     ksl_tick(&runtime,transaction.active,now,get_mods(),host_keyboard_led_state().caps_lock,&io);
+    osm_task();
 }
 bool ksl_qmk_extra_combo(unsigned index,uint16_t out[5]) { init(); return ksl_extra_combo(transaction.active,index,out); }
 void ksl_qmk_handle(uint8_t *data,bool internal){
@@ -415,6 +491,10 @@ void ksl_qmk_handle(uint8_t *data,bool internal){
         for(unsigned row=0;row<MATRIX_ROWS;row++)runtime.guarded|=matrix_get_row(row)!=0;
         if(input[8]!=255&&(!authorized||!ksl_select(&runtime,transaction.active,input[8]))){data[6]=KSL_INVALID;return;}
         data[7]=runtime.active;data[8]=runtime.switching;return;
+    }
+    if (input[7] == 1 && authorized && !transaction.pending && runtime.guarded) {
+        data[6] = KSL_KEYS_HELD;
+        return;
     }
     data[6]=ksl_handle(&transaction,input+7,data+7,authorized);
     if(data[6]==KSL_PENDING&&!internal&&!vial_unlocked&&ksl_adds_action(transaction.active,transaction.staged,KSE_OVERLAY_TOGGLE)){

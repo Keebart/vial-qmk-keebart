@@ -61,6 +61,9 @@ static bool display_present(void) {
     return ksh_flags() & (is_keyboard_left() ? KSH_LEFT_DISPLAY : KSH_RIGHT_DISPLAY);
 }
 #include "physical/oled_render.inc"
+#if KSR_LAYOUT_ID == 0x0004
+#include "physical/corne_matrix.inc"
+#endif
 #if KSR_LAYOUT_ID == 0x0004 && defined(ENCODER_ENABLE)
 #include "physical/encoder_pins.inc"
 #endif
